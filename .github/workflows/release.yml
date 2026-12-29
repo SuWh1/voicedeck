@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test
+        run: swift test
+      - name: Stamp the version from the tag
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${GITHUB_REF_NAME#v}" Resources/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" Resources/Info.plist
+      - name: Build the app
+        run: ./scripts/build-app.sh
+      - name: Zip
+        run: |
+          ditto -c -k --keepParent dist/Voicedeck.app Voicedeck.zip
+          shasum -a 256 Voicedeck.zip > Voicedeck.zip.sha256
+      - name: Publish the release
+        run: gh release create "$GITHUB_REF_NAME" Voicedeck.zip Voicedeck.zip.sha256 --title "Voicedeck $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
