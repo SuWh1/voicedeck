@@ -13,7 +13,8 @@ import Testing
     @Test func shouldRememberChanges() throws {
         try withDefaults { defaults in
             let changed = Preferences(talkKey: .rightOption, languages: ["ru"], playsSounds: false, showsIdlePill: false,
-                                      replacements: [Replacement(heard: "a", written: "b")])
+                                      replacements: [Replacement(heard: "a", written: "b")],
+                                      model: "ggml-mine.bin", server: SpeechServer(address: "localhost:8000", model: "m"), usesServer: true)
             changed.save(to: defaults)
             #expect(Preferences.load(from: defaults) == changed)
         }
@@ -27,6 +28,14 @@ import Testing
             defaults.set(Data(#"{"playsSounds":false}"#.utf8), forKey: Preferences.key)
             #expect(Preferences.load(from: defaults) == Preferences(playsSounds: false))
         }
+    }
+
+    @Test func shouldUseTheServerOnlyWhenOneIsSetUp() {
+        let server = SpeechServer(address: "localhost:8000", model: "m")
+        #expect(Preferences().source == .model(SpeechModel.standard.fileName))
+        #expect(Preferences(usesServer: true).source == .model(SpeechModel.standard.fileName))
+        #expect(Preferences(server: server).source == .model(SpeechModel.standard.fileName))
+        #expect(Preferences(server: server, usesServer: true).source == .server(server))
     }
 
     @Test func shouldStartWithEnglishAndTheLanguagesOfTheMac() {

@@ -12,6 +12,10 @@ public enum TalkKey: String, Codable, CaseIterable, Sendable {
     }
 }
 
+public enum SpeechSource: Equatable, Sendable {
+    case model(String), server(SpeechServer)
+}
+
 public struct Preferences: Codable, Equatable, Sendable {
     public static let key = "preferences"
 
@@ -20,16 +24,27 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var playsSounds: Bool
     public var showsIdlePill: Bool
     public var replacements: [Replacement]
+    public var model: String
+    public var server: SpeechServer?
+    public var usesServer: Bool
 
     public init(
         talkKey: TalkKey = .rightCommand, languages: [String] = [], playsSounds: Bool = true,
-        showsIdlePill: Bool = true, replacements: [Replacement] = []
+        showsIdlePill: Bool = true, replacements: [Replacement] = [],
+        model: String = SpeechModel.standard.fileName, server: SpeechServer? = nil, usesServer: Bool = false
     ) {
         self.talkKey = talkKey
         self.languages = languages
         self.playsSounds = playsSounds
         self.showsIdlePill = showsIdlePill
         self.replacements = replacements
+        self.model = model
+        self.server = server
+        self.usesServer = usesServer
+    }
+
+    public var source: SpeechSource {
+        if usesServer, let server { .server(server) } else { .model(model) }
     }
 
     public init(from decoder: Decoder) throws {
@@ -40,6 +55,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         playsSounds = try values.decodeIfPresent(Bool.self, forKey: .playsSounds) ?? standard.playsSounds
         showsIdlePill = try values.decodeIfPresent(Bool.self, forKey: .showsIdlePill) ?? standard.showsIdlePill
         replacements = try values.decodeIfPresent([Replacement].self, forKey: .replacements) ?? standard.replacements
+        model = try values.decodeIfPresent(String.self, forKey: .model) ?? standard.model
+        server = try values.decodeIfPresent(SpeechServer.self, forKey: .server)
+        usesServer = try values.decodeIfPresent(Bool.self, forKey: .usesServer) ?? standard.usesServer
     }
 
     public static func load(from defaults: UserDefaults) -> Preferences {

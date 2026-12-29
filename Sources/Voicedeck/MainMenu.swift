@@ -1,6 +1,6 @@
 import AppKit
 
-// Never visible in a menu bar app, but without it ⌘V and ⌘W do nothing in the Settings window.
+// Without it ⌘V, ⌘W and ⌘Q do nothing in the Settings window.
 @MainActor
 enum MainMenu {
     static func make() -> NSMenu {

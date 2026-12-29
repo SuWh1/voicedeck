@@ -3,47 +3,42 @@ import VoicedeckCore
 import whisper
 
 enum WhisperError: LocalizedError {
-    case modelMissing(URL), modelUnreadable(URL), detectorMissing, failed(Int32)
+    case unreadable, failed(Int32)
 
     var errorDescription: String? {
         switch self {
-        case .modelMissing(let url): "The speech model is missing at \(url.path). Download it again in Settings."
-        case .modelUnreadable(let url): "The speech model at \(url.path) could not be opened."
-        case .detectorMissing: "Voicedeck is damaged. Please install it again."
-        case .failed(let code): "Whisper could not transcribe this recording (code \(code))."
+        case .unreadable: "This speech model could not be opened. It may be damaged or too new for this version of Voicedeck."
+        case .failed(let code): "The speech model could not transcribe this recording (code \(code))."
         }
     }
 }
 
-actor WhisperEngine {
+actor WhisperEngine: SpeechEngine {
     static let supportedLanguages = (0...whisper_lang_max_id()).compactMap { whisper_lang_str($0).map { String(cString: $0) } }
-    private static let threads: Int32 = 4
+    static let threads: Int32 = 4
 
-    private let context: OpaquePointer
-    private let speechDetector: OpaquePointer
+    private final class Model {
+        let context: OpaquePointer
+        init(_ context: OpaquePointer) { self.context = context }
+        deinit { whisper_free(context) }
+    }
 
-    init(modelURL: URL) throws {
-        guard FileManager.default.fileExists(atPath: modelURL.path) else { throw WhisperError.modelMissing(modelURL) }
+    private let model: Model
+    private let usesShortcuts: Bool
+    private var context: OpaquePointer { model.context }
+
+    // Shortcuts make the listed models faster, but some fine-tuned models then never stop writing.
+    init(modelURL: URL, usesShortcuts: Bool) throws {
+        self.usesShortcuts = usesShortcuts
         whisper_log_set({ _, _, _ in }, nil)
         var parameters = whisper_context_default_params()
         parameters.flash_attn = true
-        guard let context = whisper_init_from_file_with_params(modelURL.path, parameters) else {
-            throw WhisperError.modelUnreadable(modelURL)
-        }
-        self.context = context
-        var detectorParameters = whisper_vad_default_context_params()
-        detectorParameters.use_gpu = false
-        guard let detectorURL = Bundle.main.url(forResource: "ggml-silero-v6.2.0", withExtension: "bin"),
-              let detector = whisper_vad_init_from_file_with_params(detectorURL.path, detectorParameters) else {
-            throw WhisperError.detectorMissing
-        }
-        speechDetector = detector
+        guard let context = whisper_init_from_file_with_params(modelURL.path, parameters) else { throw WhisperError.unreadable }
+        model = Model(context)
     }
 
-    func transcribe(_ samples: [Float], languages: [String]) throws -> String {
-        // Whisper invents words when nobody speaks, so it only gets the part with speech.
-        guard let speech = findSpeech(in: samples) else { return "" }
-        let audio = Audio.padded(Array(samples[speech]))
+    func transcribe(_ speech: [Float], languages: [String]) throws -> String {
+        let audio = Audio.padded(speech)
         return try run(audio, language: try detectLanguage(audio, among: languages))
     }
 
@@ -57,9 +52,9 @@ actor WhisperEngine {
         parameters.n_threads = Self.threads
         parameters.no_context = true
         // Without timestamps Whisper cuts long audio every 30 seconds, even in the middle of a word.
-        parameters.no_timestamps = audio.count <= Int(30 * Audio.sampleRate)
+        parameters.no_timestamps = usesShortcuts && audio.count <= Int(30 * Audio.sampleRate)
         parameters.suppress_nst = true
-        parameters.audio_ctx = Audio.whisperWindow(sampleCount: audio.count, language: language)
+        parameters.audio_ctx = usesShortcuts ? Audio.whisperWindow(sampleCount: audio.count, language: language) : 0
         parameters.print_progress = false
         parameters.print_timestamps = false
         let status = language.withCString { pointer in
@@ -73,15 +68,8 @@ actor WhisperEngine {
         return Transcript.clean(segments.joined(separator: " "))
     }
 
-    private func findSpeech(in samples: [Float]) -> Range<Int>? {
-        guard !samples.isEmpty, whisper_vad_detect_speech(speechDetector, samples, Int32(samples.count)) else { return nil }
-        let probabilities = UnsafeBufferPointer(
-            start: whisper_vad_probs(speechDetector), count: Int(whisper_vad_n_probs(speechDetector))
-        )
-        return SpeechRange.find(in: Array(probabilities), sampleCount: samples.count)
-    }
-
     private func detectLanguage(_ audio: [Float], among languages: [String]) throws -> String {
+        guard whisper_is_multilingual(context) != 0 else { return "en" }
         guard languages.count > 1 else { return languages.first ?? "en" }
         let status = whisper_pcm_to_mel(context, audio, Int32(audio.count), Self.threads)
         guard status == 0 else { throw WhisperError.failed(status) }

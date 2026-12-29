@@ -17,29 +17,55 @@ final class Dictation {
     private(set) var isHandsFree = false
 
     let permissions = Permissions()
-    let model = ModelStore()
+    let models = ModelStore()
     let settings: SettingsStore
 
     @ObservationIgnored private let keyMonitor = TalkKeyMonitor()
     @ObservationIgnored private var monitoredKey: TalkKey?
     @ObservationIgnored private var control = TalkControl()
     @ObservationIgnored private var sound: SoundSource?
-    @ObservationIgnored private var engine: WhisperEngine?
+    @ObservationIgnored private var transcriber: Transcriber?
+    @ObservationIgnored private var loaded: SpeechSource?
     @ObservationIgnored private var lastDelivery: Task<Void, Never>?
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var unfinished = 0
 
     init(settings: SettingsStore) {
         self.settings = settings
+        models.onInstall = { [weak self] in self?.use($0) }
+        if let fileName = LoadGuard.unfinished { models.reject(fileName, "Voicedeck closed while it was opening this model.") }
     }
 
     var level: Float { sound?.level ?? 0 }
-    var isSetUp: Bool { permissions.microphone && permissions.accessibility && model.status == .ready }
+    var isSetUp: Bool { permissions.microphone && permissions.accessibility && isModelReady }
+
+    var isModelReady: Bool {
+        switch settings.preferences.source {
+        case .server: true
+        case .model(let fileName): models.status(of: fileName) == .ready
+        }
+    }
+
+    func use(_ model: SpeechModel) {
+        settings.preferences.model = model.fileName
+        settings.preferences.usesServer = false
+        loaded = nil
+        Task { await loadModelIfChanged() }
+    }
+
+    func connect(to server: SpeechServer, key: String) async throws {
+        try await ServerEngine(server: server) { key }.check()
+        try Keychain.save(key, for: server)
+        settings.preferences.server = server
+        settings.preferences.usesServer = true
+        loaded = nil
+        Task { await loadModelIfChanged() }
+    }
 
     func run() async {
         while !Task.isCancelled {
             permissions.refresh()
-            if engine == nil, phase == .setup, model.status == .ready { await loadEngine() }
+            await loadModelIfChanged()
             updateKeyMonitor()
             finishIfKeyWasReleasedUnseen()
             try? await Task.sleep(for: Self.refreshInterval)
@@ -47,7 +73,7 @@ final class Dictation {
     }
 
     func handle(_ input: TalkControl.Input, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard engine != nil else { return }
+        guard transcriber != nil else { return }
         let (next, action) = control.handling(input, at: time)
         control = next
         isHandsFree = next.isHandsFree
@@ -59,19 +85,22 @@ final class Dictation {
         }
     }
 
-    private func loadEngine() async {
+    private func loadModelIfChanged() async {
+        let source = settings.preferences.source
+        guard loaded != source, isModelReady, phase == .setup || phase == .ready else { return }
         phase = .loading
+        transcriber = nil
+        loaded = source
+        LoadGuard.begin(source)
+        defer { LoadGuard.end() }
         do {
-            let engine = try await Task.detached {
-                try SpeechModel.verify(AppEnvironment.modelURL)
-                return try WhisperEngine(modelURL: AppEnvironment.modelURL)
-            }.value
-            try await engine.warmUp()
-            self.engine = engine
+            let transcriber = try await Task.detached { try Transcriber(source) }.value
+            try await transcriber.warmUp()
+            self.transcriber = transcriber
             phase = .ready
         } catch {
             phase = .setup
-            model.reject(error.localizedDescription)
+            if case .model(let fileName) = source { models.reject(fileName, error.localizedDescription) }
             show(error)
         }
     }
@@ -128,7 +157,7 @@ final class Dictation {
     }
 
     private func finishRecording() {
-        guard let engine, let sound else { return }
+        guard let transcriber, let sound else { return }
         self.sound = nil
         unfinished += 1
         phase = .transcribing
@@ -138,7 +167,7 @@ final class Dictation {
         lastDelivery = Task {
             var text = ""
             do {
-                text = try await engine.transcribe(await sound.finish(), languages: preferences.languages)
+                text = try await transcriber.transcribe(await sound.finish(), languages: preferences.languages)
             } catch {
                 show(error)
             }
@@ -172,7 +201,7 @@ final class Dictation {
     }
 
     private func show(_ error: Error) {
-        Log.app.error("\(error.localizedDescription, privacy: .public)")
+        Log.app.error("\(error.localizedDescription, privacy: .private)")
         show(error.localizedDescription)
     }
 
