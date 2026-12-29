@@ -14,6 +14,7 @@ final class Dictation {
     }
     private(set) var notice: String?
     private(set) var lastText: String?
+    private(set) var history = DictationHistory.load(from: AppEnvironment.historyFile)
     private(set) var isHandsFree = false
 
     let permissions = Permissions()
@@ -32,6 +33,7 @@ final class Dictation {
 
     init(settings: SettingsStore) {
         self.settings = settings
+        lastText = history.entries.first?.text
         models.onInstall = { [weak self] in self?.use($0) }
         if let fileName = LoadGuard.unfinished { models.reject(fileName, "Voicedeck closed while it was opening this model.") }
     }
@@ -184,16 +186,33 @@ final class Dictation {
     }
 
     private func deliver(_ text: String) async {
-        guard !text.isEmpty else {
-            if notice == nil { show("I didn't hear anything.") }
-            return
-        }
+        guard !text.isEmpty else { return }
         lastText = text
+        keep(history.adding(text, at: .now, limit: settings.preferences.historyLimit))
         guard permissions.accessibility else {
             Paster.copy(text)
             return show("Copied. Press ⌘V to paste.")
         }
         await Paster.paste(text)
+    }
+
+    func setHistoryLimit(_ limit: Int) {
+        settings.preferences.historyLimit = limit
+        keep(history.trimmed(to: limit))
+    }
+
+    func clearHistory() {
+        lastText = nil
+        keep(DictationHistory())
+    }
+
+    private func keep(_ history: DictationHistory) {
+        self.history = history
+        do {
+            try history.save(to: AppEnvironment.historyFile)
+        } catch {
+            show(error)
+        }
     }
 
     private func play(_ cue: Cue) {

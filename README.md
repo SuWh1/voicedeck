@@ -30,10 +30,11 @@ Voicedeck runs OpenAI's [Whisper](https://github.com/openai/whisper) speech mode
 - A short English sentence in about half a second on an M5.
 - Around 100 languages. Pick the ones you speak and Voicedeck works out which one you are using.
 - Any speech model you like: pick one from the list, paste a Hugging Face link, or connect a server.
-- A small pill at the bottom of the screen that shows when it is listening or writing.
+- A small pill at the bottom of the screen while it is listening or writing. It hides when you are done, or stays if you turn on **Always show the pill**.
 - A hands-free mode for long dictation.
 - Your own word list, so "cloud code" always becomes "Claude Code".
 - A speech detector that keeps silence and background noise from turning into made-up words.
+- Your last 20 dictations in the menu bar, one click to copy.
 - Your clipboard back after every paste.
 
 <p align="center">
@@ -96,10 +97,11 @@ Click where you want to type, then:
 | Do this | What happens |
 |---|---|
 | Hold **Right ⌘**, talk, let go | Your words are pasted |
-| Double-tap **Right ⌘**, or click the pill | Hands-free: let go of the key and keep talking |
+| Double-tap **Right ⌘** | Hands-free: let go of the key and keep talking |
 | Press **Right ⌘** again, or click ■ | Finish hands-free |
 | Press **Esc**, or click ✕ | Throw the recording away |
 | Menu bar icon › **Copy Last Dictation** | Get your text back if the paste went nowhere |
+| Menu bar icon › **Recent Dictations** | Click an older dictation to copy it |
 
 You can change the talk key to Right ⌥ or the Globe key. For the Globe key, first set **System Settings › Keyboard › Press 🌐 key to** to **Do Nothing**.
 
@@ -151,7 +153,7 @@ Any other model works too if a server runs it and speaks the OpenAI audio API (`
 - If you connect a server, every recording is sent to that server. Voicedeck requires https for servers outside your own network and keeps the API key in your Mac's keychain.
 - Voicedeck keeps recordings in memory and never saves them to disk.
 - Otherwise it goes online only to look up and download the models you ask for.
-- Your last dictation stays in memory until you quit. There is no history.
+- Your last 20 dictations are saved as text on your Mac, in a file only your user account can read. Change the number or turn this off under **Settings › History**. **Clear History** in the menu bar icon deletes them.
 - While it pastes, your text is on the clipboard for less than a second. It is marked so clipboard managers can skip it, and it does not sync to your other Apple devices.
 - If a password from a password manager was on the clipboard, Voicedeck does not put it back.
 

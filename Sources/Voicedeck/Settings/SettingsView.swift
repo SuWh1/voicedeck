@@ -12,12 +12,23 @@ struct SettingsView: View {
                 Picker("Talk key", selection: $settings.preferences.talkKey) {
                     ForEach(TalkKey.allCases, id: \.self) { Text($0.name) }
                 }
-                Text("Hold the key, talk, and let go. Double-tap it, or click the pill, to talk hands-free. Esc discards.")
+                Text("Hold the key, talk, and let go. Double-tap it to talk hands-free. Esc discards.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                Toggle("Show the pill when idle", isOn: $settings.preferences.showsIdlePill)
+                Toggle("Always show the pill", isOn: $settings.preferences.showsIdlePill)
                 Toggle("Play sounds", isOn: $settings.preferences.playsSounds)
                 LoginToggle()
+            }
+            Section {
+                Picker("Keep dictations", selection: Binding(
+                    get: { settings.preferences.historyLimit }, set: { dictation.setHistoryLimit($0) }
+                )) {
+                    ForEach(DictationHistory.limits, id: \.self) { Text($0 == 0 ? "Off" : "Last \($0)") }
+                }
+            } header: {
+                Text("History")
+            } footer: {
+                Text("Find them under Recent Dictations in the menu bar icon. Click one to copy it. They are saved only on this Mac.")
             }
             LanguagesSection(languages: $settings.preferences.languages)
             WordsSection(words: $settings.preferences.replacements)

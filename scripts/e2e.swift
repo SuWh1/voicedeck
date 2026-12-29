@@ -18,6 +18,7 @@ final class Receiver: NSApplication {
 struct VoicedeckRun {
     let process = Process()
     private let suite = "voicedeck-e2e-\(UUID().uuidString)"
+    let history = FileManager.default.temporaryDirectory.appending(path: "voicedeck-e2e-\(UUID().uuidString).json")
 
     init(says sentence: String, settings: String) throws {
         let audio = FileManager.default.temporaryDirectory.appending(path: "voicedeck-e2e-\(UUID().uuidString).aiff")
@@ -32,6 +33,7 @@ struct VoicedeckRun {
             "VOICEDECK_TEST_AUDIO": audio.path,
             "VOICEDECK_TEST_PASTE_PID": "\(getpid())",
             "VOICEDECK_TEST_DEFAULTS": suite,
+            "VOICEDECK_TEST_HISTORY": history.path,
         ]) { $1 }
         try process.run()
     }
@@ -40,6 +42,7 @@ struct VoicedeckRun {
         process.terminate()
         process.waitUntilExit()
         UserDefaults.standard.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: history)
     }
 
     @MainActor func press(_ label: String) async throws {
@@ -92,7 +95,7 @@ struct VoicedeckRun {
     let clipboard = "clipboard before the test"
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(clipboard, forType: .string)
-    let settings = #"{"languages":["en"],"playsSounds":false,"replacements":[{"id":"9F0B4C52-6C0B-4B5C-9E1B-0D7C6B0B7A11","heard":"login page","written":"LoginPage"}]}"#
+    let settings = #"{"languages":["en"],"playsSounds":false,"showsIdlePill":true,"replacements":[{"id":"9F0B4C52-6C0B-4B5C-9E1B-0D7C6B0B7A11","heard":"login page","written":"LoginPage"}]}"#
 
     try await with(VoicedeckRun(says: "Please fix the login page and push it to the dev branch.", settings: settings)) { run in
         let text = try await dictate(run, into: app)
@@ -107,6 +110,8 @@ struct VoicedeckRun {
         try await run.press("Discard")
         try await Task.sleep(for: .seconds(2))
         try check("a discarded dictation pastes nothing", app.pasted.count == count)
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: run.history)) as? [[String: Any]]
+        try check("both dictations are in the history", saved?.compactMap { $0["text"] as? String } == [text, text])
         try check("the app is still running", run.process.isRunning)
     }
 

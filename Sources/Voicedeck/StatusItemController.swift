@@ -23,9 +23,25 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         let copy = menu.addItem(withTitle: "Copy Last Dictation", action: dictation.lastText == nil ? nil : #selector(copyLast), keyEquivalent: "")
         copy.target = self
+        if !dictation.history.entries.isEmpty {
+            menu.addItem(withTitle: "Recent Dictations", action: nil, keyEquivalent: "").submenu = makeHistoryMenu()
+        }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Voicedeck", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    private func makeHistoryMenu() -> NSMenu {
+        let menu = NSMenu()
+        for entry in dictation.history.entries {
+            let item = menu.addItem(withTitle: entry.title, action: #selector(copyEntry), keyEquivalent: "")
+            item.target = self
+            item.representedObject = entry.text
+            item.toolTip = "\(entry.date.formatted(date: .abbreviated, time: .shortened))\n\(entry.text)"
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Clear History", action: #selector(clearHistory), keyEquivalent: "").target = self
+        return menu
     }
 
     private var statusText: String {
@@ -47,6 +63,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func copyLast() {
         dictation.lastText.map(Paster.copy)
+    }
+
+    @objc private func copyEntry(_ item: NSMenuItem) {
+        (item.representedObject as? String).map(Paster.copy)
+    }
+
+    @objc private func clearHistory() {
+        dictation.clearHistory()
     }
 
     @objc private func openSettings() {

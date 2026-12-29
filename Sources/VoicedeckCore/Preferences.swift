@@ -27,11 +27,13 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var model: String
     public var server: SpeechServer?
     public var usesServer: Bool
+    public var historyLimit: Int
 
     public init(
         talkKey: TalkKey = .rightCommand, languages: [String] = [], playsSounds: Bool = true,
-        showsIdlePill: Bool = true, replacements: [Replacement] = [],
-        model: String = SpeechModel.standard.fileName, server: SpeechServer? = nil, usesServer: Bool = false
+        showsIdlePill: Bool = false, replacements: [Replacement] = [],
+        model: String = SpeechModel.standard.fileName, server: SpeechServer? = nil, usesServer: Bool = false,
+        historyLimit: Int = 20
     ) {
         self.talkKey = talkKey
         self.languages = languages
@@ -41,6 +43,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         self.model = model
         self.server = server
         self.usesServer = usesServer
+        self.historyLimit = historyLimit
     }
 
     public var source: SpeechSource {
@@ -58,6 +61,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         model = try values.decodeIfPresent(String.self, forKey: .model) ?? standard.model
         server = try values.decodeIfPresent(SpeechServer.self, forKey: .server)
         usesServer = try values.decodeIfPresent(Bool.self, forKey: .usesServer) ?? standard.usesServer
+        historyLimit = try values.decodeIfPresent(Int.self, forKey: .historyLimit) ?? standard.historyLimit
     }
 
     public static func load(from defaults: UserDefaults) -> Preferences {
