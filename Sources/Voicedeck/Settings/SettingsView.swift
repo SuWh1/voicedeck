@@ -32,7 +32,7 @@ private struct LoginToggle: View {
     @State private var problem: String?
 
     var body: some View {
-        Toggle("Open at login", isOn: Binding(get: { isEnabled }, set: change))
+        Toggle("Open at login", isOn: Binding(get: { isEnabled }, set: { change(to: $0) }))
         if let problem {
             Text(problem).font(.callout).foregroundStyle(.orange)
         }
